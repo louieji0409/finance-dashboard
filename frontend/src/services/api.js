@@ -13,11 +13,6 @@ async function request(url, options = {}) {
   return res.json();
 }
 
-// Accounts
-export const getAccounts = (params = '') => request(`/accounts/?${params}`);
-export const createAccount = (data) => request('/accounts/', { method: 'POST', body: JSON.stringify(data) });
-export const seedAccounts = () => request('/accounts/seed-defaults', { method: 'POST' });
-
 // Uploads
 export const getUploads = () => request('/uploads/');
 export async function uploadFile(file, year, month) {
@@ -35,19 +30,12 @@ export const deleteBatch = (id) => request(`/uploads/${id}`, { method: 'DELETE' 
 export const getTransactions = (params = '') => request(`/transactions/?${params}`);
 export const updateTransaction = (id, data) =>
   request(`/transactions/${id}`, { method: 'PUT', body: JSON.stringify(data) });
-export const applyRules = (batchId) =>
-  request(`/transactions/apply-rules${batchId ? `?batch_id=${batchId}` : ''}`, { method: 'POST' });
-
-// Mapping Rules
-export const getRules = () => request('/rules/');
-export const createRule = (data) => request('/rules/', { method: 'POST', body: JSON.stringify(data) });
-export const deleteRule = (id) => request(`/rules/${id}`, { method: 'DELETE' });
+export const getCategories = () => request('/transactions/categories');
 
 // Reports
-export const getPLReport = (year, month) => request(`/reports/pl?year=${year}&month=${month}`);
-export const getPLComparison = (year, months) =>
-  request(`/reports/pl/compare?year=${year}&months=${months}`);
-export const exportPLExcel = (year, month) =>
-  `${BASE}/reports/pl/export/excel?year=${year}&month=${month}`;
-export const exportPLPdf = (year, month) =>
-  `${BASE}/reports/pl/export/pdf?year=${year}&month=${month}`;
+export const getExpenseReport = (year, month) =>
+  request(`/reports/expenses?year=${year}&month=${month}`);
+export const exportExcelUrl = (year, month) =>
+  `${BASE}/reports/expenses/export/excel?year=${year}&month=${month}`;
+export const exportPdfUrl = (year, month) =>
+  `${BASE}/reports/expenses/export/pdf?year=${year}&month=${month}`;

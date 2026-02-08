@@ -23,16 +23,7 @@ def upload_file(
     period_month: int = Form(...),
     db: Session = Depends(get_db),
 ):
-    """Upload a CSV or Excel file containing monthly financial transactions.
-
-    The file should have at minimum columns for:
-    - date (transaction date)
-    - description (payee / memo)
-    - amount (positive = income, negative = expense — or use separate debit/credit columns)
-
-    TODO: Adjust column-mapping expectations in services/ingestion.py to match
-    your actual bank / credit-card / ledger export format.
-    """
+    """Upload a bank statement (CSV or Excel). Transactions are automatically categorized."""
     if not file.filename:
         raise HTTPException(400, "No file provided")
 
@@ -40,12 +31,10 @@ def upload_file(
     if suffix not in ("csv", "xlsx", "xls"):
         raise HTTPException(400, "Only CSV and Excel files are supported")
 
-    # Save raw file
     dest = UPLOAD_DIR / file.filename
     with open(dest, "wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    # Parse and create records
     batch = parse_upload(
         db=db,
         filepath=dest,

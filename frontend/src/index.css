@@ -42,6 +42,42 @@ a:hover { text-decoration: underline; }
 }
 .card h2 { font-size: 18px; margin-bottom: 16px; }
 
+/* Summary cards */
+.summary-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.summary-card {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  padding: 20px 24px;
+  text-align: center;
+}
+.summary-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #636e72;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+.summary-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #2d3436;
+  font-variant-numeric: tabular-nums;
+}
+.summary-value.spent { color: #d63031; }
+.summary-value.income { color: #00b894; }
+.summary-sub {
+  font-size: 13px;
+  color: #636e72;
+  margin-top: 4px;
+}
+
 /* Tables */
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #eee; }
@@ -82,20 +118,51 @@ label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
   font-size: 12px;
   font-weight: 600;
 }
-.badge-pending { background: #ffeaa7; color: #6c5b00; }
 .badge-mapped { background: #a8e6cf; color: #005c2e; }
-.badge-override { background: #81ecec; color: #004d4d; }
-.badge-excluded { background: #fab1a0; color: #6b1d0e; }
 
-/* Report styles */
-.pl-report { font-size: 14px; }
-.pl-section-header { font-weight: 700; padding-top: 12px; background: #f1f2f6; }
-.pl-total td { font-weight: 700; border-top: 2px solid #2d3436; }
-.pl-net-income td { font-weight: 700; font-size: 16px; border-top: 3px double #2d3436; }
+/* Category badge */
+.category-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #dfe6e9;
+  color: #2d3436;
+}
+
+/* Category select in transaction table */
+.category-select {
+  font-size: 12px;
+  padding: 4px 6px;
+  min-width: 140px;
+}
+
+/* Percentage bar */
+.bar-container {
+  width: 100%;
+  max-width: 120px;
+  height: 8px;
+  background: #eee;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  background: #0984e3;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+
+/* Messages */
+.error-msg { color: #d63031; margin-bottom: 12px; }
+.success-msg { color: #00b894; margin-bottom: 12px; }
+
+/* Amount column */
 .amount { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Utilities */
 .mt-2 { margin-top: 16px; }
 .mb-2 { margin-bottom: 16px; }
-.flex { display: flex; gap: 12px; align-items: center; }
+.flex { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .flex-between { display: flex; justify-content: space-between; align-items: center; }

@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { getPLReport, exportPLExcel, exportPLPdf } from '../services/api'
+import { getExpenseReport, exportExcelUrl, exportPdfUrl } from '../services/api'
+
+const fmt = (n) => `$${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 export default function ReportsPage() {
   const [year, setYear] = useState(new Date().getFullYear())
@@ -12,7 +14,7 @@ export default function ReportsPage() {
     setLoading(true)
     setError('')
     try {
-      const data = await getPLReport(year, month)
+      const data = await getExpenseReport(year, month)
       setReport(data)
     } catch (err) {
       setError(err.message)
@@ -20,15 +22,10 @@ export default function ReportsPage() {
     setLoading(false)
   }
 
-  const fmt = (n) => {
-    const sign = n < 0 ? '-' : ''
-    return `${sign}$${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  }
-
   return (
     <>
       <div className="card">
-        <h2>P&amp;L Report</h2>
+        <h2>Monthly Expense Report</h2>
         <div className="flex mb-2">
           <div className="form-group">
             <label>Year</label>
@@ -51,59 +48,91 @@ export default function ReportsPage() {
           </div>
           {report && (
             <div className="form-group" style={{ alignSelf: 'flex-end' }}>
-              <a className="btn btn-secondary" href={exportPLExcel(year, month)} style={{ marginRight: 8 }}>
+              <a className="btn btn-secondary" href={exportExcelUrl(year, month)} style={{ marginRight: 8 }}>
                 Export Excel
               </a>
-              <a className="btn btn-secondary" href={exportPLPdf(year, month)}>
+              <a className="btn btn-secondary" href={exportPdfUrl(year, month)}>
                 Export PDF
               </a>
             </div>
           )}
         </div>
-        {error && <p style={{ color: '#d63031' }}>{error}</p>}
+        {error && <p className="error-msg">{error}</p>}
       </div>
 
       {report && (
-        <div className="card pl-report">
-          <h2>{report.title}</h2>
-          <table className="mt-2">
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th>Description</th>
-                <th className="amount">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.sections.map((section) => (
-                <>
-                  <tr key={section.section_name} className="pl-section-header">
-                    <td colSpan={3}>{section.section_name}</td>
+        <>
+          <div className="summary-cards">
+            <div className="summary-card">
+              <div className="summary-label">Total Spent</div>
+              <div className="summary-value spent">{fmt(report.total_spend)}</div>
+            </div>
+            <div className="summary-card">
+              <div className="summary-label">Total Income</div>
+              <div className="summary-value income">{fmt(report.total_income)}</div>
+            </div>
+            <div className="summary-card">
+              <div className="summary-label">Transactions</div>
+              <div className="summary-value">{report.transaction_count}</div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2>Spending by Category</h2>
+            <table className="mt-2">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th className="amount">Amount</th>
+                  <th className="amount">%</th>
+                  <th>Count</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.categories.map((cat) => (
+                  <tr key={cat.category}>
+                    <td><span className="category-badge">{cat.category}</span></td>
+                    <td className="amount">{fmt(cat.total)}</td>
+                    <td className="amount">{cat.percentage}%</td>
+                    <td>{cat.count}</td>
+                    <td>
+                      <div className="bar-container">
+                        <div className="bar-fill" style={{ width: `${cat.percentage}%` }}></div>
+                      </div>
+                    </td>
                   </tr>
-                  {section.line_items.map((item) => (
-                    <tr key={item.account_code}>
-                      <td style={{ paddingLeft: 24 }}>{item.account_code}</td>
-                      <td>{item.account_name}</td>
-                      <td className="amount">{fmt(item.amount)}</td>
-                    </tr>
-                  ))}
-                  <tr className="pl-total">
-                    <td></td>
-                    <td>Total {section.section_name}</td>
-                    <td className="amount">{fmt(section.total)}</td>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="card">
+            <h2>Top Transactions</h2>
+            <table className="mt-2">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                  <th className="amount">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.top_transactions.map((t, i) => (
+                  <tr key={i}>
+                    <td>{t.date}</td>
+                    <td>{t.description}</td>
+                    <td><span className="category-badge">{t.category || 'Other'}</span></td>
+                    <td className="amount" style={{ color: t.amount >= 0 ? '#00b894' : '#d63031' }}>
+                      {t.amount >= 0 ? '+' : '-'}{fmt(t.amount)}
+                    </td>
                   </tr>
-                </>
-              ))}
-              <tr className="pl-net-income">
-                <td></td>
-                <td>NET INCOME</td>
-                <td className="amount" style={{ color: report.net_income >= 0 ? '#00b894' : '#d63031' }}>
-                  {fmt(report.net_income)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </>
   )

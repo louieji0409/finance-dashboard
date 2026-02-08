@@ -2,15 +2,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base
-from app.routers import accounts, uploads, transactions, mapping_rules, reports
+from app.routers import uploads, transactions, reports
 
 # Create tables
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
-    title="Finance Dashboard – P&L Reporting System",
-    version="0.1.0",
-    description="QuickBooks-style internal finance system for monthly P&L reports",
+    title="Expense Dashboard",
+    version="1.0.0",
+    description="AI-first personal expense dashboard -- upload bank statements, get instant categorization and monthly reports",
 )
 
 app.add_middleware(
@@ -21,10 +21,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(accounts.router, prefix="/api/accounts", tags=["accounts"])
 app.include_router(uploads.router, prefix="/api/uploads", tags=["uploads"])
 app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"])
-app.include_router(mapping_rules.router, prefix="/api/rules", tags=["mapping-rules"])
 app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 
 

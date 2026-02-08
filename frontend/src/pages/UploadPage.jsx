@@ -8,6 +8,7 @@ export default function UploadPage() {
   const [batches, setBatches] = useState([])
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
 
   const load = () => getUploads().then(setBatches).catch(() => {})
   useEffect(() => { load() }, [])
@@ -17,9 +18,11 @@ export default function UploadPage() {
     if (!file) return
     setUploading(true)
     setError('')
+    setSuccess('')
     try {
-      await uploadFile(file, year, month)
+      const result = await uploadFile(file, year, month)
       setFile(null)
+      setSuccess(`Uploaded ${result.row_count} transactions -- all automatically categorized.`)
       e.target.reset()
       load()
     } catch (err) {
@@ -29,7 +32,7 @@ export default function UploadPage() {
   }
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this batch and all its transactions?')) return
+    if (!confirm('Delete this upload and all its transactions?')) return
     await deleteBatch(id)
     load()
   }
@@ -37,11 +40,14 @@ export default function UploadPage() {
   return (
     <>
       <div className="card">
-        <h2>Upload Financial Data</h2>
+        <h2>Upload Bank Statement</h2>
         <p style={{ fontSize: 13, color: '#636e72', marginBottom: 16 }}>
-          Upload a CSV or Excel file with columns: <code>date</code>, <code>description</code>, <code>amount</code>
+          Upload your bank statement as CSV or Excel. Transactions will be automatically categorized.
+          <br />
+          Expected columns: <code>date</code>, <code>description</code>, <code>amount</code> (or <code>debit</code>/<code>credit</code>)
         </p>
-        {error && <p style={{ color: '#d63031', marginBottom: 12 }}>{error}</p>}
+        {error && <p className="error-msg">{error}</p>}
+        {success && <p className="success-msg">{success}</p>}
         <form onSubmit={handleUpload}>
           <div className="flex">
             <div className="form-group">
@@ -64,7 +70,7 @@ export default function UploadPage() {
             </div>
             <div className="form-group" style={{ alignSelf: 'flex-end' }}>
               <button className="btn btn-primary" disabled={uploading || !file}>
-                {uploading ? 'Uploading...' : 'Upload'}
+                {uploading ? 'Uploading & Categorizing...' : 'Upload'}
               </button>
             </div>
           </div>
@@ -78,7 +84,7 @@ export default function UploadPage() {
             <tr>
               <th>File</th>
               <th>Period</th>
-              <th>Rows</th>
+              <th>Transactions</th>
               <th>Status</th>
               <th>Uploaded</th>
               <th></th>

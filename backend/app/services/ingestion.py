@@ -1,36 +1,25 @@
 """
-Data ingestion service — parses uploaded CSV / Excel files into Transaction rows.
-
-TODO: ===================================================================
-  The column-mapping logic below assumes a generic format:
-    - "date"        → transaction date
-    - "description" → payee / memo
-    - "amount"      → signed dollar amount (positive = income, negative = expense)
-
-  If your bank / credit-card / ledger exports use different column names
-  (e.g. "Date", "Payee", "Debit", "Credit"), update COLUMN_MAP and the
-  normalize_row() function below.
-=====================================================================
+Data ingestion service -- parses uploaded CSV / Excel files into Transaction rows
+and automatically categorizes each transaction using AI heuristics.
 """
 
 from pathlib import Path
-from datetime import date
 import pandas as pd
 from sqlalchemy.orm import Session
 
-from app.models.schemas import UploadBatch, Transaction, TransactionStatus
+from app.models.schemas import UploadBatch, Transaction
+from app.services.categorization import categorize_transaction
 
-# ---------------------------------------------------------------------------
-# TODO: Update these mappings to match your actual export columns.
-# Keys = canonical names used internally, Values = column header in your file.
-# ---------------------------------------------------------------------------
-COLUMN_MAP = {
-    "date": "date",
-    "description": "description",
-    "amount": "amount",
-    # If your file has separate debit/credit columns instead of a single amount:
-    # "debit": "debit",
-    # "credit": "credit",
+# Flexible column detection: map common column header variations to canonical names
+COLUMN_ALIASES = {
+    "date": ["date", "transaction date", "trans date", "posted date", "posting date"],
+    "description": [
+        "description", "memo", "payee", "merchant", "name",
+        "transaction description", "details", "narrative",
+    ],
+    "amount": ["amount", "total", "sum", "value", "transaction amount"],
+    "debit": ["debit", "withdrawal", "withdrawals", "out"],
+    "credit": ["credit", "deposit", "deposits", "in"],
 }
 
 
@@ -45,28 +34,31 @@ def _read_file(filepath: Path) -> pd.DataFrame:
 
 
 def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """Rename columns from the uploaded file to canonical internal names."""
-    # Case-insensitive lookup
+    """Map various column name formats to canonical internal names."""
     lower_cols = {c.lower().strip(): c for c in df.columns}
-
     rename = {}
-    for canonical, expected in COLUMN_MAP.items():
-        if expected.lower() in lower_cols:
-            rename[lower_cols[expected.lower()]] = canonical
+
+    for canonical, aliases in COLUMN_ALIASES.items():
+        for alias in aliases:
+            if alias in lower_cols and canonical not in rename.values():
+                rename[lower_cols[alias]] = canonical
+                break
 
     df = df.rename(columns=rename)
 
-    # TODO: If your file uses separate debit/credit columns, merge them:
-    # if "debit" in df.columns and "credit" in df.columns:
-    #     df["amount"] = df["credit"].fillna(0) - df["debit"].fillna(0)
+    # Merge separate debit/credit columns into a single amount
+    if "amount" not in df.columns and "debit" in df.columns and "credit" in df.columns:
+        df["debit"] = pd.to_numeric(df["debit"], errors="coerce").fillna(0)
+        df["credit"] = pd.to_numeric(df["credit"], errors="coerce").fillna(0)
+        df["amount"] = df["credit"] - df["debit"]
 
     required = {"date", "description", "amount"}
     missing = required - set(df.columns)
     if missing:
         raise ValueError(
-            f"Missing required columns after mapping: {missing}. "
+            f"Missing required columns: {missing}. "
             f"Available columns: {list(df.columns)}. "
-            f"Update COLUMN_MAP in services/ingestion.py to match your file."
+            f"Expected columns like: date, description, amount (or debit/credit)."
         )
     return df
 
@@ -81,7 +73,7 @@ def parse_upload(
     df = _read_file(filepath)
     df = _normalize_columns(df)
 
-    # Coerce date column
+    # Coerce types
     df["date"] = pd.to_datetime(df["date"], errors="coerce")
     df = df.dropna(subset=["date"])
     df["amount"] = pd.to_numeric(df["amount"], errors="coerce").fillna(0)
@@ -97,17 +89,20 @@ def parse_upload(
     db.flush()
 
     for _, row in df.iterrows():
+        desc = str(row["description"]).strip()
+        amount = float(row["amount"])
+        category = categorize_transaction(desc, amount)
+
         txn = Transaction(
             batch_id=batch.id,
             date=row["date"].date() if hasattr(row["date"], "date") else row["date"],
-            description=str(row["description"]).strip(),
-            amount=float(row["amount"]),
-            original_category=str(row.get("category", "")) if "category" in df.columns else None,
-            status=TransactionStatus.PENDING,
+            description=desc,
+            amount=amount,
+            category=category,
         )
         db.add(txn)
 
-    batch.status = "parsed"
+    batch.status = "categorized"
     db.commit()
     db.refresh(batch)
     return batch

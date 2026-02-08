@@ -1,126 +1,83 @@
 """
-Reporting service – generates P&L reports from mapped transactions.
-
-The report structure follows the QuickBooks P&L template defined in
-backend/app/templates/quickbooks_pl_template.json.
-
-TODO: ===================================================================
-  1. Upload your actual QuickBooks P&L template (see template file for format).
-  2. Adjust SECTION_ORDER and account_type groupings to match your template.
-=====================================================================
+Reporting service -- generates monthly expense summaries from categorized transactions.
 """
 
-import json
-from typing import Optional
-from sqlalchemy import extract, func
+from sqlalchemy import extract
 from sqlalchemy.orm import Session
 
-from app.models.schemas import Transaction, Account, AccountType, TransactionStatus
-from app.models.pydantic_schemas import PLReport, PLSection, PLLineItem
-from app.config import QUICKBOOKS_PL_TEMPLATE_PATH
+from app.models.schemas import Transaction
+from app.models.pydantic_schemas import (
+    ExpenseReport,
+    CategorySummary,
+    TopTransaction,
+)
 
-
-# Default section ordering – mirrors a standard QuickBooks P&L
-SECTION_ORDER = [
-    ("Income", AccountType.INCOME),
-    ("Cost of Goods Sold", AccountType.COST_OF_GOODS_SOLD),
-    ("Expenses", AccountType.EXPENSE),
-    ("Other Income", AccountType.OTHER_INCOME),
-    ("Other Expense", AccountType.OTHER_EXPENSE),
+MONTH_NAMES = [
+    "", "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
 ]
 
 
-def _load_template() -> Optional[dict]:
-    """Load the QuickBooks P&L template if it exists."""
-    if QUICKBOOKS_PL_TEMPLATE_PATH.exists():
-        with open(QUICKBOOKS_PL_TEMPLATE_PATH) as f:
-            return json.load(f)
-    return None
+def generate_expense_report(db: Session, year: int, month: int) -> ExpenseReport:
+    """Generate a monthly expense summary with category breakdowns and top transactions."""
 
-
-def _aggregate_by_account(db: Session, year: int, month: int, account_type: AccountType):
-    """Sum transaction amounts grouped by account for a given period."""
-    rows = (
-        db.query(
-            Account.code,
-            Account.name,
-            Account.display_order,
-            func.sum(Transaction.amount).label("total"),
-        )
-        .join(Transaction, Transaction.account_id == Account.id)
+    txns = (
+        db.query(Transaction)
         .filter(
-            Account.account_type == account_type,
-            Transaction.status.in_([TransactionStatus.MAPPED, TransactionStatus.MANUALLY_OVERRIDDEN]),
             extract("year", Transaction.date) == year,
             extract("month", Transaction.date) == month,
         )
-        .group_by(Account.id)
-        .order_by(Account.display_order, Account.code)
+        .order_by(Transaction.date)
         .all()
     )
-    return rows
 
+    # Separate expenses (negative amounts) from income (positive)
+    expenses = [t for t in txns if t.amount < 0]
+    income_txns = [t for t in txns if t.amount >= 0]
 
-def generate_pl_report(db: Session, year: int, month: int) -> PLReport:
-    template = _load_template()
+    total_spend = round(sum(abs(t.amount) for t in expenses), 2)
+    total_income = round(sum(t.amount for t in income_txns), 2)
 
-    sections: list[PLSection] = []
+    # Category breakdown (expenses only)
+    cat_totals: dict[str, dict] = {}
+    for t in expenses:
+        cat = t.category or "Other"
+        if cat not in cat_totals:
+            cat_totals[cat] = {"total": 0.0, "count": 0}
+        cat_totals[cat]["total"] += abs(t.amount)
+        cat_totals[cat]["count"] += 1
 
-    for section_name, acct_type in SECTION_ORDER:
-        rows = _aggregate_by_account(db, year, month, acct_type)
-        line_items = [
-            PLLineItem(account_code=r.code, account_name=r.name, amount=round(r.total, 2))
-            for r in rows
-        ]
-        section_total = round(sum(li.amount for li in line_items), 2)
-
-        # TODO: If using a custom template, apply template-specific ordering,
-        # renamed labels, and sub-section groupings here.
-        if template and section_name in template.get("sections", {}):
-            tmpl_section = template["sections"][section_name]
-            # Re-order line items to match template account order
-            ordered_codes = tmpl_section.get("account_order", [])
-            if ordered_codes:
-                code_map = {li.account_code: li for li in line_items}
-                ordered = [code_map[c] for c in ordered_codes if c in code_map]
-                remaining = [li for li in line_items if li.account_code not in ordered_codes]
-                line_items = ordered + remaining
-
-        sections.append(
-            PLSection(section_name=section_name, line_items=line_items, total=section_total)
+    categories = []
+    for cat, data in sorted(cat_totals.items(), key=lambda x: x[1]["total"], reverse=True):
+        pct = round((data["total"] / total_spend * 100) if total_spend > 0 else 0, 1)
+        categories.append(
+            CategorySummary(
+                category=cat,
+                total=round(data["total"], 2),
+                count=data["count"],
+                percentage=pct,
+            )
         )
 
-    # Net Income = Income - COGS - Expenses + Other Income - Other Expense
-    income = next((s.total for s in sections if s.section_name == "Income"), 0)
-    cogs = next((s.total for s in sections if s.section_name == "Cost of Goods Sold"), 0)
-    expenses = next((s.total for s in sections if s.section_name == "Expenses"), 0)
-    other_inc = next((s.total for s in sections if s.section_name == "Other Income"), 0)
-    other_exp = next((s.total for s in sections if s.section_name == "Other Expense"), 0)
-
-    net_income = round(income - abs(cogs) - abs(expenses) + other_inc - abs(other_exp), 2)
-
-    month_names = [
-        "", "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December",
+    # Top transactions by absolute amount
+    sorted_by_amount = sorted(txns, key=lambda t: abs(t.amount), reverse=True)
+    top_transactions = [
+        TopTransaction(
+            date=t.date,
+            description=t.description,
+            amount=t.amount,
+            category=t.category,
+        )
+        for t in sorted_by_amount[:10]
     ]
 
-    return PLReport(
+    return ExpenseReport(
         year=year,
         month=month,
-        title=f"Profit & Loss – {month_names[month]} {year}",
-        sections=sections,
-        net_income=net_income,
+        title=f"Expense Report -- {MONTH_NAMES[month]} {year}",
+        total_spend=total_spend,
+        total_income=total_income,
+        transaction_count=len(txns),
+        categories=categories,
+        top_transactions=top_transactions,
     )
-
-
-def generate_pl_comparison(db: Session, year: int, months: list[int]) -> dict:
-    """Generate side-by-side P&L for multiple months."""
-    reports = []
-    for m in sorted(months):
-        reports.append(generate_pl_report(db, year, m))
-
-    return {
-        "year": year,
-        "months": sorted(months),
-        "reports": [r.model_dump() for r in reports],
-    }

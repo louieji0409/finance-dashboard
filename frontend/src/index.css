@@ -1,0 +1,101 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #f5f6fa;
+  color: #2d3436;
+  line-height: 1.5;
+}
+
+a { color: #0984e3; text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+
+/* Layout */
+.app-header {
+  background: #2d3436;
+  color: #fff;
+  padding: 12px 0;
+  margin-bottom: 24px;
+}
+.app-header .container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.app-header h1 { font-size: 18px; font-weight: 600; }
+.app-header nav a { color: #dfe6e9; margin-left: 20px; font-size: 14px; }
+.app-header nav a:hover { color: #fff; text-decoration: none; }
+
+/* Cards */
+.card {
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  padding: 24px;
+  margin-bottom: 20px;
+}
+.card h2 { font-size: 18px; margin-bottom: 16px; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #eee; }
+th { font-weight: 600; background: #f8f9fa; }
+
+/* Buttons */
+.btn {
+  display: inline-block;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-primary { background: #0984e3; color: #fff; }
+.btn-primary:hover { background: #0773c5; }
+.btn-danger { background: #d63031; color: #fff; }
+.btn-danger:hover { background: #b71c1c; }
+.btn-secondary { background: #dfe6e9; color: #2d3436; }
+
+/* Forms */
+input, select {
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  font-size: 14px;
+}
+label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.form-group { margin-bottom: 16px; }
+
+/* Status badges */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.badge-pending { background: #ffeaa7; color: #6c5b00; }
+.badge-mapped { background: #a8e6cf; color: #005c2e; }
+.badge-override { background: #81ecec; color: #004d4d; }
+.badge-excluded { background: #fab1a0; color: #6b1d0e; }
+
+/* Report styles */
+.pl-report { font-size: 14px; }
+.pl-section-header { font-weight: 700; padding-top: 12px; background: #f1f2f6; }
+.pl-total td { font-weight: 700; border-top: 2px solid #2d3436; }
+.pl-net-income td { font-weight: 700; font-size: 16px; border-top: 3px double #2d3436; }
+.amount { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Utilities */
+.mt-2 { margin-top: 16px; }
+.mb-2 { margin-bottom: 16px; }
+.flex { display: flex; gap: 12px; align-items: center; }
+.flex-between { display: flex; justify-content: space-between; align-items: center; }

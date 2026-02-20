@@ -4,6 +4,7 @@ import TransactionsPage from './pages/TransactionsPage'
 import AccountsPage from './pages/AccountsPage'
 import RulesPage from './pages/RulesPage'
 import ReportsPage from './pages/ReportsPage'
+import StockAnalysisPage from './pages/StockAnalysisPage'
 
 export default function App() {
   return (
@@ -17,6 +18,7 @@ export default function App() {
             <Link to="/accounts">Accounts</Link>
             <Link to="/rules">Rules</Link>
             <Link to="/reports">P&amp;L Reports</Link>
+            <Link to="/stocks">Stock Analysis</Link>
           </nav>
         </div>
       </header>
@@ -27,6 +29,7 @@ export default function App() {
           <Route path="/accounts" element={<AccountsPage />} />
           <Route path="/rules" element={<RulesPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/stocks" element={<StockAnalysisPage />} />
         </Routes>
       </main>
     </>

@@ -99,3 +99,56 @@ label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
 .mb-2 { margin-bottom: 16px; }
 .flex { display: flex; gap: 12px; align-items: center; }
 .flex-between { display: flex; justify-content: space-between; align-items: center; }
+
+/* ============ Stock Analysis ============ */
+.stock-analysis { max-width: 1200px; margin: 0 auto; }
+
+.stock-search-card { margin-bottom: 12px; }
+.stock-search-form { display: flex; flex-direction: column; gap: 12px; }
+.stock-search-input-group { display: flex; gap: 8px; }
+.stock-search-input {
+  flex: 1;
+  padding: 10px 16px;
+  font-size: 16px;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  letter-spacing: 1px;
+  font-weight: 600;
+}
+.stock-search-input:focus { outline: none; border-color: #0984e3; }
+
+.period-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.period-buttons .btn { padding: 4px 12px; font-size: 13px; }
+
+.stock-error { color: #d63031; font-weight: 500; }
+
+.stock-info-card { margin-bottom: 8px; padding: 16px 24px; }
+.stock-info-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+.stock-symbol { font-size: 24px; font-weight: 700; color: #2d3436; margin-bottom: 2px; }
+.stock-name { color: #636e72; font-size: 14px; margin-right: 8px; }
+.stock-exchange { color: #b2bec3; font-size: 12px; background: #f1f2f6; padding: 2px 8px; border-radius: 4px; }
+
+.stock-price-info { text-align: right; }
+.stock-current-price { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stock-price-change { display: block; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stock-price-change.up { color: #ef4444; }
+.stock-price-change.down { color: #22c55e; }
+
+.stock-ohlcv { display: flex; gap: 24px; flex-wrap: wrap; }
+.ohlcv-item { display: flex; flex-direction: column; }
+.ohlcv-label { font-size: 11px; color: #b2bec3; text-transform: uppercase; font-weight: 600; }
+.ohlcv-value { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.stock-indicator-controls { margin-bottom: 8px; padding: 12px 24px; }
+.indicator-group { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.indicator-label { font-size: 13px; font-weight: 600; color: #636e72; min-width: 72px; }
+.btn-sm { padding: 3px 10px; font-size: 12px; }
+
+.indicator-legend { display: flex; gap: 16px; flex-wrap: wrap; padding-top: 4px; }
+.legend-item { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #636e72; }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.legend-value { font-weight: 600; color: #2d3436; margin-left: 2px; font-variant-numeric: tabular-nums; }
+
+.stock-chart-card { padding: 0; overflow: hidden; }
+.stock-chart-main { border-bottom: 1px solid #313244; }
+.stock-chart-sub { /* sub chart container */ }

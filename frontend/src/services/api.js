@@ -51,3 +51,7 @@ export const exportPLExcel = (year, month) =>
   `${BASE}/reports/pl/export/excel?year=${year}&month=${month}`;
 export const exportPLPdf = (year, month) =>
   `${BASE}/reports/pl/export/pdf?year=${year}&month=${month}`;
+
+// Stock Analysis
+export const getStockAnalysis = (symbol, period = '6mo', interval = '1d') =>
+  request(`/stocks/analyze?symbol=${encodeURIComponent(symbol)}&period=${period}&interval=${interval}`);

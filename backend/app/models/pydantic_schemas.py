@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import Optional
+from typing import Optional, Any
 from datetime import date, datetime
 from app.models.schemas import AccountType, TransactionStatus
 
@@ -136,3 +136,40 @@ class PLReport(BaseModel):
     title: str
     sections: list[PLSection]
     net_income: float
+
+
+# ---------------------------------------------------------------------------
+# Earnings agent
+# ---------------------------------------------------------------------------
+class WatchlistCompanyCreate(BaseModel):
+    ticker: str
+
+
+class WatchlistCompanyOut(BaseModel):
+    id: int
+    ticker: str
+    cik: Optional[str]
+    name: Optional[str]
+    is_active: bool
+
+    model_config = {"from_attributes": True}
+
+
+class EarningsAnalysisOut(BaseModel):
+    id: int
+    ticker: str
+    cik: Optional[str]
+    name: Optional[str] = None
+    form_type: Optional[str]
+    fiscal_period: Optional[str]
+    filing_date: Optional[date]
+    period_end: Optional[date]
+    accession_number: Optional[str]
+    metrics: Optional[Any] = None
+    summary: Optional[str]
+    highlights: Optional[list[str]] = None
+    risks: Optional[list[str]] = None
+    llm_model: Optional[str]
+    created_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}

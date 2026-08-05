@@ -105,3 +105,53 @@ class MappingRule(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     account = relationship("Account")
+
+
+# ---------------------------------------------------------------------------
+# Earnings agent – public companies to track
+# ---------------------------------------------------------------------------
+class WatchlistCompany(Base):
+    __tablename__ = "watchlist_companies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    ticker = Column(String(20), unique=True, nullable=False, index=True)
+    cik = Column(String(10), nullable=True)  # zero-padded SEC CIK, resolved on demand
+    name = Column(String(300), nullable=True)
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    analyses = relationship(
+        "EarningsAnalysis", back_populates="company", cascade="all, delete-orphan"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Earnings agent – one analysis per (company, filing period)
+# ---------------------------------------------------------------------------
+class EarningsAnalysis(Base):
+    __tablename__ = "earnings_analyses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(
+        Integer, ForeignKey("watchlist_companies.id"), nullable=False, index=True
+    )
+    ticker = Column(String(20), nullable=False, index=True)
+    cik = Column(String(10), nullable=True)
+
+    form_type = Column(String(20), nullable=True)  # 10-Q | 10-K
+    fiscal_period = Column(String(30), nullable=True)  # e.g. "Q2 FY2025"
+    filing_date = Column(Date, nullable=True)
+    period_end = Column(Date, nullable=True, index=True)
+    accession_number = Column(String(30), nullable=True)
+
+    # Computed metrics + Claude narrative are stored as JSON text so the shape
+    # can evolve without a migration.
+    metrics_json = Column(Text, nullable=True)
+    summary = Column(Text, nullable=True)
+    highlights_json = Column(Text, nullable=True)
+    risks_json = Column(Text, nullable=True)
+    llm_model = Column(String(100), nullable=True)
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    company = relationship("WatchlistCompany", back_populates="analyses")

@@ -2,7 +2,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import engine, Base
-from app.routers import accounts, uploads, transactions, mapping_rules, reports
+from app.routers import (
+    accounts,
+    uploads,
+    transactions,
+    mapping_rules,
+    reports,
+    earnings,
+)
 
 # Create tables
 Base.metadata.create_all(bind=engine)
@@ -26,6 +33,7 @@ app.include_router(uploads.router, prefix="/api/uploads", tags=["uploads"])
 app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"])
 app.include_router(mapping_rules.router, prefix="/api/rules", tags=["mapping-rules"])
 app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
+app.include_router(earnings.router, prefix="/api/earnings", tags=["earnings"])
 
 
 @app.get("/api/health")

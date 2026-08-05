@@ -51,3 +51,14 @@ export const exportPLExcel = (year, month) =>
   `${BASE}/reports/pl/export/excel?year=${year}&month=${month}`;
 export const exportPLPdf = (year, month) =>
   `${BASE}/reports/pl/export/pdf?year=${year}&month=${month}`;
+
+// Earnings agent
+export const getWatchlist = () => request('/earnings/watchlist');
+export const addToWatchlist = (ticker) =>
+  request('/earnings/watchlist', { method: 'POST', body: JSON.stringify({ ticker }) });
+export const removeFromWatchlist = (ticker) =>
+  request(`/earnings/watchlist/${ticker}`, { method: 'DELETE' });
+export const getAnalyses = () => request('/earnings/analyses');
+export const analyzeTicker = (ticker) =>
+  request(`/earnings/analyze/${ticker}`, { method: 'POST' });
+export const analyzeAll = () => request('/earnings/analyze-all', { method: 'POST' });

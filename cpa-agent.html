@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CPA Agent · 财务助手</title>
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --line:#e2e6ee; --ink:#2d3436; --muted:#7a848e;
+          --accent:#3867ff; --green:#00a06d; --red:#d63031; --amber:#b8860b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+         background:var(--bg); color:var(--ink); font-size:14px; }
+  header { background:#1e2330; color:#fff; padding:12px 20px; display:flex; align-items:center; gap:20px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { background:transparent; color:#c8ccd4; border:0; padding:8px 12px; border-radius:7px; cursor:pointer; font-size:14px; }
+  nav button.active { background:#3a4152; color:#fff; }
+  nav button:hover { color:#fff; }
+  main { max-width:1040px; margin:20px auto; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:18px; }
+  h2 { font-size:17px; margin:0 0 12px; }
+  h3 { font-size:14px; margin:18px 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  input,select,textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font-size:14px; background:#fff; color:var(--ink); font-family:inherit; }
+  textarea { resize:vertical; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+  .row > div { flex:1; min-width:140px; }
+  .btn { background:var(--accent); color:#fff; border:0; padding:9px 16px; border-radius:8px; cursor:pointer; font-size:14px; font-weight:500; }
+  .btn:hover { filter:brightness(1.05); }
+  .btn:disabled { opacity:.55; cursor:default; }
+  .btn.sec { background:#eef1f7; color:var(--ink); }
+  .btn.danger { background:#fde8e8; color:var(--red); }
+  .btn.sm { padding:5px 10px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th,td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { color:var(--muted); font-weight:600; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); }
+  .pill { display:inline-block; padding:2px 9px; border-radius:20px; font-size:11px; font-weight:600; }
+  .pill.ok { background:#d6f5e6; color:var(--green); }
+  .pill.wait { background:#fdf1cf; color:var(--amber); }
+  .pill.err { background:#fde8e8; color:var(--red); }
+  .msg { padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:13px; }
+  .msg.ok { background:#d6f5e6; color:#0a5c3f; }
+  .msg.err { background:#fde8e8; color:#8a1c1c; white-space:pre-wrap; }
+  .msg.info { background:#e6edff; color:#1e3a8a; }
+  .sec-head td { background:#f0f2f7; font-weight:700; }
+  .total td { font-weight:700; border-top:2px solid #ccd2de; }
+  small.hint { color:var(--muted); font-size:12px; }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid #fff; border-top-color:transparent; border-radius:50%; animation:sp .7s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  @media print { header,nav,.noprint { display:none !important; } main{margin:0;} .card{border:0;padding:0;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🧾 CPA Agent · 财务助手</h1>
+  <nav id="nav"></nav>
+</header>
+<main id="app"></main>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Storage (everything lives in this browser, on this computer)
+// ---------------------------------------------------------------------------
+const DB = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem("cpa."+k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem("cpa."+k, JSON.stringify(v)); },
+};
+
+const DEFAULT_ACCOUNTS = [
+  ["1000","Cash & Bank","asset"],["1100","Accounts Receivable","asset"],
+  ["1200","Inventory","asset"],["1500","Fixed Assets","asset"],
+  ["2000","Accounts Payable","liability"],["2100","Credit Card Payable","liability"],
+  ["2500","Loans Payable","liability"],
+  ["3000","Owner's Equity","equity"],
+  ["4000","Sales / Revenue","income"],["4100","Service Revenue","income"],["4200","Other Revenue","income"],
+  ["5000","Cost of Goods Sold","cogs"],["5100","Materials & Supplies","cogs"],["5200","Direct Labor","cogs"],
+  ["6000","Payroll","expense"],["6100","Rent / Lease","expense"],["6200","Utilities","expense"],
+  ["6300","Office Supplies","expense"],["6400","Insurance","expense"],["6500","Professional Fees","expense"],
+  ["6600","Marketing","expense"],["6700","Travel & Meals","expense"],["6800","Software & Subscriptions","expense"],
+  ["6900","Bank & Card Fees","expense"],["6950","Miscellaneous Expense","expense"],
+  ["7000","Interest Income","other_income"],["8000","Interest Expense","other_expense"],
+].map(([code,name,type]) => ({code,name,type}));
+
+if (!DB.get("accounts")) DB.set("accounts", DEFAULT_ACCOUNTS);
+
+const state = {
+  settings: DB.get("settings", { apiKey:"", model:"claude-opus-5" }),
+  accounts: DB.get("accounts", DEFAULT_ACCOUNTS),
+  transactions: DB.get("transactions", []),
+  invoices: DB.get("invoices", []),
+  tab: "docs",
+  busy: false,
+  msg: null,
+};
+function save() {
+  DB.set("settings", state.settings);
+  DB.set("accounts", state.accounts);
+  DB.set("transactions", state.transactions);
+  DB.set("invoices", state.invoices);
+}
+
+// ---------------------------------------------------------------------------
+// Claude API (called directly from the browser — key stays on this computer)
+// ---------------------------------------------------------------------------
+const PL_TYPES = ["income","cogs","expense","other_income","other_expense"];
+const BS_TYPES = ["asset","liability","equity"];
+const TYPE_LABEL = { income:"Income 收入", cogs:"Cost of Goods Sold 成本", expense:"Expenses 费用",
+  other_income:"Other Income 其他收入", other_expense:"Other Expense 其他支出",
+  asset:"Assets 资产", liability:"Liabilities 负债", equity:"Equity 权益" };
+
+async function callClaude({ system, content, schema, maxTokens = 16000 }) {
+  const s = state.settings;
+  if (!s.apiKey) throw new Error("还没填 API key。请到「设置」页填入你的 Anthropic API key。");
+  const body = {
+    model: s.model || "claude-opus-5",
+    max_tokens: maxTokens,
+    system,
+    messages: [{ role:"user", content }],
+  };
+  if (schema) body.output_config = { format: { type:"json_schema", schema } };
+
+  let resp;
+  try {
+    resp = await fetch("https://api.anthropic.com/v1/messages", {
+      method:"POST",
+      headers:{
+        "content-type":"application/json",
+        "x-api-key": s.apiKey,
+        "anthropic-version":"2023-06-01",
+        "anthropic-dangerous-direct-browser-access":"true",
+      },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    throw new Error("网络请求失败：" + e.message + "\n（请检查网络连接。）");
+  }
+  const raw = await resp.text();
+  if (!resp.ok) {
+    let detail = raw;
+    try { detail = JSON.parse(raw).error?.message || raw; } catch {}
+    throw new Error("API 错误 " + resp.status + "：" + detail);
+  }
+  let data; try { data = JSON.parse(raw); } catch { throw new Error("无法解析响应。"); }
+  if (data.stop_reason === "refusal") throw new Error("模型拒绝处理该文档。");
+  const textBlock = (data.content || []).find(b => b.type === "text");
+  const text = textBlock ? textBlock.text : "";
+  if (!schema) return text;
+  try { return JSON.parse(text); }
+  catch {
+    const m = text.match(/\{[\s\S]*\}/);
+    if (m) { try { return JSON.parse(m[0]); } catch {} }
+    throw new Error("模型没有返回可解析的数据。");
+  }
+}
+
+function fileToBlock(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const b64 = String(r.result).split(",")[1];
+      const ext = (file.name.split(".").pop() || "").toLowerCase();
+      if (ext === "pdf") resolve({ type:"document", source:{ type:"base64", media_type:"application/pdf", data:b64 } });
+      else {
+        const media = ext==="png"?"image/png":ext==="gif"?"image/gif":ext==="webp"?"image/webp":"image/jpeg";
+        resolve({ type:"image", source:{ type:"base64", media_type:media, data:b64 } });
+      }
+    };
+    r.onerror = () => reject(new Error("读取文件失败。"));
+    r.readAsDataURL(file);
+  });
+}
+
+function companyPreamble() {
+  const c = state.settings.company || "";
+  let p = "You are a meticulous CPA/bookkeeper doing a company's books.";
+  if (c) p += " Business context: " + c;
+  return p;
+}
+
+// --- extraction / classification -------------------------------------------
+const STMT_SCHEMA = { type:"object", additionalProperties:false, required:["transactions"], properties:{
+  transactions:{ type:"array", items:{ type:"object", additionalProperties:false,
+    required:["date","description","amount"], properties:{
+      date:{type:"string"}, description:{type:"string"}, amount:{type:"number"} } } } } };
+
+async function extractStatement(file) {
+  const block = await fileToBlock(file);
+  const data = await callClaude({
+    system: companyPreamble() + " Extract EVERY transaction from the attached bank or credit-card statement. "
+      + "Skip running balances and summary rows. Normalize dates to YYYY-MM-DD. "
+      + "Sign amounts from the company's view: money in is positive, money out (payments, card charges) is negative.",
+    content: [ block, { type:"text", text:"Extract all transactions." } ],
+    schema: STMT_SCHEMA,
+  });
+  return (data.transactions || []).map(t => ({
+    id: uid(), date: (t.date||"").slice(0,10), description: (t.description||"").trim(),
+    amount: Number(t.amount)||0, account_code:null, confidence:null, source:file.name,
+  })).filter(t => t.date);
+}
+
+const INV_SCHEMA = { type:"object", additionalProperties:false, required:["direction","counterparty","total"], properties:{
+  direction:{type:"string", enum:["payable","receivable"]}, counterparty:{type:"string"},
+  invoice_number:{type:"string"}, issue_date:{type:"string"}, due_date:{type:"string"},
+  currency:{type:"string"}, subtotal:{type:"number"}, tax:{type:"number"}, total:{type:"number"},
+  line_items:{ type:"array", items:{ type:"object", additionalProperties:false, required:["description","amount"],
+    properties:{ description:{type:"string"}, quantity:{type:"number"}, amount:{type:"number"} } } } } };
+
+async function extractInvoice(file) {
+  const block = await fileToBlock(file);
+  const d = await callClaude({
+    system: companyPreamble() + " Extract the invoice fields. direction='payable' if the company is billed (Bill To), "
+      + "'receivable' if the company issued it. Normalize dates to YYYY-MM-DD; amounts are plain numbers.",
+    content: [ block, { type:"text", text:"Extract the invoice." } ],
+    schema: INV_SCHEMA,
+  });
+  return { id: uid(), direction:d.direction, counterparty:(d.counterparty||"").trim(),
+    invoice_number:d.invoice_number||"", issue_date:(d.issue_date||"").slice(0,10),
+    due_date:(d.due_date||"").slice(0,10), currency:d.currency||"", subtotal:d.subtotal??null,
+    tax:d.tax??null, total:Number(d.total)||0, line_items:d.line_items||[], source:file.name };
+}
+
+const CLS_SCHEMA = { type:"object", additionalProperties:false, required:["classifications"], properties:{
+  classifications:{ type:"array", items:{ type:"object", additionalProperties:false, required:["index","account_code","confidence"],
+    properties:{ index:{type:"integer"}, account_code:{type:"string"}, confidence:{type:"number"} } } } } };
+
+async function classifyPending(minConf = 0.5) {
+  const pending = state.transactions.filter(t => !t.account_code);
+  if (!pending.length) return { classified:0, total:0 };
+  const accountsText = state.accounts.map(a => `  ${a.code}  ${a.name}  (${a.type})`).join("\n");
+  const txnText = pending.map((t,i) => `  [${i}] ${t.date}  ${t.description}  ${t.amount>=0?"+":""}${t.amount.toFixed(2)}`).join("\n");
+  const data = await callClaude({
+    system: companyPreamble() + " Classify each transaction into exactly one account by CODE, the way a bookkeeper would, "
+      + "using the description and the sign of the amount. If nothing fits, return an empty account_code and low confidence.",
+    content: [{ type:"text", text:"CHART OF ACCOUNTS:\n"+accountsText+"\n\nTRANSACTIONS (index, date, description, signed amount):\n"+txnText+"\n\nReturn one classification per transaction by index." }],
+    schema: CLS_SCHEMA,
+  });
+  const valid = new Set(state.accounts.map(a => a.code));
+  let n = 0;
+  for (const c of (data.classifications||[])) {
+    const t = pending[c.index];
+    if (!t) continue;
+    t.confidence = Number(c.confidence)||0;
+    if (c.account_code && valid.has(c.account_code) && t.confidence >= minConf) { t.account_code = c.account_code; n++; }
+  }
+  save();
+  return { classified:n, total:pending.length };
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function money(n) { const s = n<0?"-":""; return s+"$"+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function acct(code) { return state.accounts.find(a => a.code===code); }
+function inMonth(dateStr, y, m) { return dateStr && dateStr.slice(0,7) === `${y}-${String(m).padStart(2,"0")}`; }
+function upToMonth(dateStr, y, m) { const end = `${y}-${String(m).padStart(2,"0")}-31`; return dateStr && dateStr <= end; }
+function esc(s) { return String(s==null?"":s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function flash(type, text) { state.msg = { type, text }; render(); }
+
+// ---------------------------------------------------------------------------
+// Views
+// ---------------------------------------------------------------------------
+const now = new Date();
+let period = { y: now.getFullYear(), m: now.getMonth()+1 };
+let reportKind = "pl";
+
+function monthOptions(sel) {
+  return Array.from({length:12},(_,i)=>`<option value="${i+1}" ${sel===i+1?"selected":""}>${new Date(2000,i).toLocaleString("en",{month:"long"})}</option>`).join("");
+}
+
+function view() {
+  switch (state.tab) {
+    case "docs": return viewDocs();
+    case "txns": return viewTxns();
+    case "reports": return viewReports();
+    case "invoices": return viewInvoices();
+    case "accounts": return viewAccounts();
+    case "settings": return viewSettings();
+  }
+}
+
+function viewSettings() {
+  const s = state.settings;
+  return `<div class="card" style="max-width:680px">
+    <h2>设置 Settings</h2>
+    <p class="muted" style="margin-top:0">CPA Agent 用 Anthropic Claude API 读取和分类文档。API key 只保存在这台电脑的浏览器里，除了调用 API 不会发到别处。</p>
+    <p>状态：${s.apiKey ? `<span class="pill ok">已启用 (${esc(s.apiKey.slice(0,4))}…${esc(s.apiKey.slice(-4))})</span>` : `<span class="pill wait">未填 API key</span>`}</p>
+    <div style="margin-bottom:12px"><label>Anthropic API key</label>
+      <input id="s-key" type="password" placeholder="${s.apiKey?"已保存 — 输入新值可替换":"sk-ant-…"}" autocomplete="off"></div>
+    <div class="row" style="margin-bottom:12px">
+      <div><label>模型 Model</label>
+        <select id="s-model">
+          ${["claude-opus-5","claude-sonnet-5","claude-haiku-4-5"].map(m=>`<option ${s.model===m?"selected":""}>${m}</option>`).join("")}
+        </select></div>
+      <div style="flex:2"><label>公司业务背景（可选，帮助分类更准）</label>
+        <input id="s-company" value="${esc(s.company||"")}" placeholder="例如：一家咖啡烘焙厂，收入主要是批发咖啡豆"></div>
+    </div>
+    <button class="btn" onclick="onSaveSettings()">保存</button>
+    <button class="btn sec" onclick="onTest()">测试连接</button>
+    <p class="hint" style="margin-top:14px">在 console.anthropic.com 申请 key。若提示模型无权限，换成 sonnet 或 haiku 试试。</p>
+  </div>`;
+}
+
+function viewDocs() {
+  return `<div class="card">
+    <h2>上传文档（对账单 / 发票）</h2>
+    <p class="muted" style="margin-top:0">上传 PDF 或图片。对账单会被提取成交易，发票会被提取成应付/应收。</p>
+    <div class="row">
+      <div><label>类型</label>
+        <select id="d-type">
+          <option value="statement">银行 / 信用卡对账单</option>
+          <option value="invoice">发票 Invoice</option>
+        </select></div>
+      <div style="flex:2"><label>文件（PDF / 图片，可多选）</label>
+        <input id="d-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp" multiple></div>
+      <div style="flex:0 0 auto"><button class="btn" id="d-btn" onclick="onUpload()">上传并提取</button></div>
+    </div>
+  </div>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="margin:0">交易 Transactions（${state.transactions.length}）</h2>
+      <div>
+        <button class="btn" onclick="onClassify()" ${state.transactions.some(t=>!t.account_code)?"":"disabled"}>AI 分类未归类项</button>
+      </div>
+    </div>
+    ${txnTable(state.transactions.slice(-40).reverse())}
+    ${state.transactions.length>40?`<p class="hint">仅显示最近 40 条，完整见「交易」页。</p>`:""}
+  </div>`;
+}
+
+function txnTable(list) {
+  if (!list.length) return `<p class="muted" style="text-align:center;padding:16px">还没有交易。上传一份对账单开始。</p>`;
+  return `<table><thead><tr><th>日期</th><th>摘要</th><th class="num">金额</th><th>科目</th><th class="num">置信度</th></tr></thead><tbody>
+    ${list.map(t=>{ const a=acct(t.account_code);
+      return `<tr><td>${esc(t.date)}</td><td>${esc(t.description)}</td>
+        <td class="num" style="color:${t.amount>=0?"var(--green)":"var(--red)"}">${money(t.amount)}</td>
+        <td>${a?`${esc(a.code)} ${esc(a.name)}`:`<span class="pill wait">待归类</span>`}</td>
+        <td class="num">${t.confidence!=null?Math.round(t.confidence*100)+"%":""}</td></tr>`;
+    }).join("")}
+  </tbody></table>`;
+}
+
+function viewTxns() {
+  const list = [...state.transactions].sort((a,b)=>a.date<b.date?-1:1);
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <h2 style="margin:0">全部交易（${list.length}）</h2>
+      <div>
+        <button class="btn sec sm" onclick="exportCSV()">导出 CSV</button>
+        <button class="btn danger sm" onclick="onClearTxns()">清空</button>
+      </div>
+    </div>
+    ${txnTableEditable(list)}
+  </div>`;
+}
+
+function txnTableEditable(list) {
+  if (!list.length) return `<p class="muted" style="text-align:center;padding:16px">还没有交易。</p>`;
+  const optsFor = (code) => state.accounts.map(a=>`<option value="${a.code}" ${a.code===code?"selected":""}>${a.code} ${esc(a.name)}</option>`).join("");
+  return `<table><thead><tr><th>日期</th><th>摘要</th><th class="num">金额</th><th>科目（可手动改）</th></tr></thead><tbody>
+    ${list.map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.description)}</td>
+      <td class="num" style="color:${t.amount>=0?"var(--green)":"var(--red)"}">${money(t.amount)}</td>
+      <td><select onchange="assignTxn('${t.id}',this.value)" style="font-size:12px;padding:4px 6px">
+        <option value="" ${t.account_code?"":"selected"}>— 未归类 —</option>${optsFor(t.account_code)}
+      </select></td></tr>`).join("")}
+  </tbody></table>`;
+}
+
+function viewReports() {
+  return `<div class="card noprint">
+    <h2>财务报表 Reports</h2>
+    <div class="row">
+      <div><label>报表</label><select id="r-kind" onchange="reportKind=this.value;render()">
+        <option value="pl" ${reportKind==="pl"?"selected":""}>损益表 P&amp;L</option>
+        <option value="bs" ${reportKind==="bs"?"selected":""}>资产负债表 Balance Sheet</option>
+      </select></div>
+      <div><label>年</label><input id="r-y" type="number" value="${period.y}" onchange="period.y=+this.value"></div>
+      <div><label>月</label><select id="r-m" onchange="period.m=+this.value">${monthOptions(period.m)}</select></div>
+      <div style="flex:0 0 auto"><button class="btn" onclick="genReport()">生成</button></div>
+      <div style="flex:0 0 auto"><button class="btn sec" onclick="window.print()">打印 / 存 PDF</button></div>
+    </div>
+  </div>
+  <div id="report"></div>`;
+}
+
+function genReport() {
+  const el = document.getElementById("report");
+  el.innerHTML = reportKind === "pl" ? plReport() : bsReport();
+}
+
+function plReport() {
+  const rows = state.transactions.filter(t => t.account_code && inMonth(t.date, period.y, period.m) && PL_TYPES.includes(acct(t.account_code)?.type));
+  const byType = {}; PL_TYPES.forEach(t=>byType[t]={});
+  for (const t of rows) { const a=acct(t.account_code); (byType[a.type][a.code] ??= {name:a.name,sum:0}).sum += t.amount; }
+  let net = 0, html = `<div class="card"><h2>损益表 · ${period.y}-${String(period.m).padStart(2,"0")}</h2><table><tbody>`;
+  for (const type of PL_TYPES) {
+    const items = Object.entries(byType[type]); if (!items.length) continue;
+    let sub = 0;
+    html += `<tr class="sec-head"><td colspan="2">${TYPE_LABEL[type]}</td></tr>`;
+    for (const [code,v] of items.sort((a,b)=>a[0]<b[0]?-1:1)) { sub+=v.sum; html += `<tr><td style="padding-left:22px">${esc(code)} ${esc(v.name)}</td><td class="num">${money(v.sum)}</td></tr>`; }
+    net += sub;
+    html += `<tr class="total"><td>合计 ${TYPE_LABEL[type].split(" ")[0]}</td><td class="num">${money(sub)}</td></tr>`;
+  }
+  if (!rows.length) html += `<tr><td colspan="2" class="muted" style="text-align:center;padding:20px">该月没有已归类的交易。先上传对账单并做 AI 分类。</td></tr>`;
+  html += `<tr class="total"><td>净利润 NET INCOME</td><td class="num" style="color:${net>=0?"var(--green)":"var(--red)"}">${money(net)}</td></tr>`;
+  html += `</tbody></table></div>`;
+  return html;
+}
+
+function bsReport() {
+  const bal = {}; // code -> sum up to end of month
+  for (const t of state.transactions) {
+    if (!t.account_code) continue;
+    const a = acct(t.account_code); if (!a || !BS_TYPES.includes(a.type)) continue;
+    if (upToMonth(t.date, period.y, period.m)) bal[t.account_code] = (bal[t.account_code]||0) + t.amount;
+  }
+  // retained earnings = cumulative P&L net income up to end of month
+  let re = 0;
+  for (const t of state.transactions) { const a=acct(t.account_code); if (a && PL_TYPES.includes(a.type) && upToMonth(t.date,period.y,period.m)) re += t.amount; }
+
+  const section = (type) => {
+    const items = state.accounts.filter(a=>a.type===type && (bal[a.code]!=null));
+    let sub = 0, rows = "";
+    for (const a of items) { sub += bal[a.code]; rows += `<tr><td style="padding-left:22px">${esc(a.code)} ${esc(a.name)}</td><td class="num">${money(bal[a.code])}</td></tr>`; }
+    return { sub, rows };
+  };
+  const assets = section("asset"), liab = section("liability"), eq = section("equity");
+  eq.rows += `<tr><td style="padding-left:22px">RE 留存收益（本期累计）</td><td class="num">${money(re)}</td></tr>`;
+  eq.sub += re;
+  const totalLE = liab.sub + eq.sub;
+  const balanced = Math.abs(assets.sub - totalLE) < 0.01;
+
+  let html = `<div class="card"><h2>资产负债表 · 截至 ${period.y}-${String(period.m).padStart(2,"0")}-末</h2>`;
+  if (!balanced) html += `<p class="hint">注：资产 ≠ 负债+权益（单式记账为近似）。可在「科目」页维护期初余额来对平。</p>`;
+  html += `<table><tbody>
+    <tr class="sec-head"><td colspan="2">${TYPE_LABEL.asset}</td></tr>${assets.rows||`<tr><td class="muted" colspan="2" style="padding-left:22px">—</td></tr>`}
+    <tr class="total"><td>资产合计</td><td class="num">${money(assets.sub)}</td></tr>
+    <tr class="sec-head"><td colspan="2">${TYPE_LABEL.liability}</td></tr>${liab.rows||`<tr><td class="muted" colspan="2" style="padding-left:22px">—</td></tr>`}
+    <tr class="total"><td>负债合计</td><td class="num">${money(liab.sub)}</td></tr>
+    <tr class="sec-head"><td colspan="2">${TYPE_LABEL.equity}</td></tr>${eq.rows}
+    <tr class="total"><td>权益合计</td><td class="num">${money(eq.sub)}</td></tr>
+    <tr class="total"><td>负债 + 权益合计 ${balanced?"✓":"⚠"}</td><td class="num">${money(totalLE)}</td></tr>
+  </tbody></table></div>`;
+  return html;
+}
+
+function viewInvoices() {
+  const list = state.invoices;
+  return `<div class="card">
+    <h2>发票 Invoices（${list.length}）</h2>
+    ${list.length?`<table><thead><tr><th>方向</th><th>对方</th><th>发票号</th><th>开票日</th><th>到期</th><th class="num">金额</th><th></th></tr></thead><tbody>
+      ${list.map(v=>`<tr><td><span class="pill ${v.direction==="receivable"?"ok":"wait"}">${v.direction==="receivable"?"应收":"应付"}</span></td>
+        <td>${esc(v.counterparty)}</td><td>${esc(v.invoice_number)}</td><td>${esc(v.issue_date)}</td><td>${esc(v.due_date)}</td>
+        <td class="num">${money(v.total)}</td><td><button class="btn danger sm" onclick="delInvoice('${v.id}')">删</button></td></tr>`).join("")}
+    </tbody></table>`:`<p class="muted" style="text-align:center;padding:16px">还没有发票。到「上传文档」上传一张发票。</p>`}
+  </div>`;
+}
+
+function viewAccounts() {
+  return `<div class="card">
+    <h2>科目表 Chart of Accounts（${state.accounts.length}）</h2>
+    <p class="muted" style="margin-top:0">AI 会把交易归到这些科目。</p>
+    <table><thead><tr><th>代码</th><th>名称</th><th>类型</th></tr></thead><tbody>
+      ${state.accounts.map(a=>`<tr><td>${esc(a.code)}</td><td>${esc(a.name)}</td><td>${esc(TYPE_LABEL[a.type]||a.type)}</td></tr>`).join("")}
+    </tbody></table>
+    <button class="btn sec sm" style="margin-top:12px" onclick="resetAccounts()">恢复默认科目</button>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+function onSaveSettings() {
+  const key = document.getElementById("s-key").value.trim();
+  state.settings.model = document.getElementById("s-model").value;
+  state.settings.company = document.getElementById("s-company").value.trim();
+  if (key) state.settings.apiKey = key;
+  save(); flash("ok","设置已保存。");
+}
+async function onTest() {
+  try {
+    setBusy(true);
+    const txt = await callClaude({ content:[{type:"text",text:"Reply with the single word OK."}], maxTokens:16 });
+    flash("ok","连接正常，模型回复：" + txt.trim());
+  } catch (e) { flash("err", e.message); } finally { setBusy(false); }
+}
+
+async function onUpload() {
+  const type = document.getElementById("d-type").value;
+  const files = Array.from(document.getElementById("d-file").files || []);
+  if (!files.length) return;
+  try {
+    setBusy(true);
+    let added = 0, inv = 0;
+    for (const f of files) {
+      if (type === "statement") { const txns = await extractStatement(f); state.transactions.push(...txns); added += txns.length; }
+      else { state.invoices.push(await extractInvoice(f)); inv++; }
+    }
+    save();
+    flash("ok", type==="statement" ? `提取了 ${added} 笔交易。点「AI 分类」归到科目。` : `提取了 ${inv} 张发票。`);
+  } catch (e) { flash("err", e.message); } finally { setBusy(false); }
+}
+
+async function onClassify() {
+  try { setBusy(true); const r = await classifyPending(); flash("ok", `已归类 ${r.classified} / ${r.total} 笔（其余置信度不足，请在「交易」页手动确认）。`); }
+  catch (e) { flash("err", e.message); } finally { setBusy(false); }
+}
+
+function assignTxn(id, code) { const t = state.transactions.find(x=>x.id===id); if (t) { t.account_code = code||null; if (code) t.confidence = 1; save(); } }
+function onClearTxns() { if (confirm("清空所有交易？")) { state.transactions = []; save(); render(); } }
+function delInvoice(id) { state.invoices = state.invoices.filter(v=>v.id!==id); save(); render(); }
+function resetAccounts() { if (confirm("恢复默认科目表？")) { state.accounts = DEFAULT_ACCOUNTS.slice(); save(); render(); } }
+
+function exportCSV() {
+  const rows = [["date","description","amount","account_code","account_name","confidence"]];
+  for (const t of state.transactions) { const a=acct(t.account_code); rows.push([t.date,`"${(t.description||"").replace(/"/g,'""')}"`,t.amount,t.account_code||"",a?a.name:"",t.confidence??""]); }
+  const csv = rows.map(r=>r.join(",")).join("\n");
+  const blob = new Blob([csv], {type:"text/csv"}); const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href=url; a.download="transactions.csv"; a.click(); URL.revokeObjectURL(url);
+}
+
+function setBusy(b) { state.busy = b; render(); }
+
+// ---------------------------------------------------------------------------
+// Render
+// ---------------------------------------------------------------------------
+const TABS = [["docs","上传文档"],["txns","交易"],["reports","报表"],["invoices","发票"],["accounts","科目"],["settings","设置"]];
+function render() {
+  document.getElementById("nav").innerHTML = TABS.map(([k,l])=>`<button class="${state.tab===k?"active":""}" onclick="go('${k}')">${l}</button>`).join("");
+  let banner = "";
+  if (state.busy) banner += `<div class="msg info"><span class="spin"></span>正在调用 Claude，请稍候…（大文件可能要十几秒）</div>`;
+  if (state.msg) banner += `<div class="msg ${state.msg.type}">${esc(state.msg.text)}</div>`;
+  if (!state.settings.apiKey && state.tab!=="settings")
+    banner += `<div class="msg info">还没填 API key。请先到 <b>设置</b> 页填入你的 Anthropic API key 才能用 AI 功能。</div>`;
+  document.getElementById("app").innerHTML = banner + view();
+  if (state.tab==="reports") genReport();
+}
+function go(tab) { state.tab = tab; state.msg = null; render(); }
+
+window.onSaveSettings=onSaveSettings; window.onTest=onTest; window.onUpload=onUpload; window.onClassify=onClassify;
+window.assignTxn=assignTxn; window.onClearTxns=onClearTxns; window.delInvoice=delInvoice; window.resetAccounts=resetAccounts;
+window.exportCSV=exportCSV; window.genReport=genReport; window.go=go; window.render=render;
+window.period=period;
+
+render();
+</script>
+</body>
+</html>

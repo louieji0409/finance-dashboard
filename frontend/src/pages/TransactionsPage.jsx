@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { getTransactions, updateTransaction, applyRules, getAccounts } from '../services/api'
+import { getTransactions, updateTransaction, applyRules, aiClassify, getAccounts } from '../services/api'
 
 const STATUS_BADGES = {
   pending: 'badge-pending',
@@ -35,12 +35,32 @@ export default function TransactionsPage() {
     load()
   }
 
+  const [classifying, setClassifying] = useState(false)
+  const handleAIClassify = async () => {
+    setClassifying(true)
+    try {
+      const result = await aiClassify()
+      alert(`AI classified ${result.classified} transactions (${result.unclassified} left for review)`)
+      load()
+    } catch (err) {
+      let msg = err.message
+      try { msg = JSON.parse(msg.replace(/^\d+:\s*/, '')).detail || msg } catch { /* keep */ }
+      alert(msg)
+    }
+    setClassifying(false)
+  }
+
   return (
     <>
       <div className="card">
         <div className="flex-between">
           <h2>Transactions</h2>
-          <button className="btn btn-primary" onClick={handleApplyRules}>Apply Mapping Rules</button>
+          <div className="flex">
+            <button className="btn btn-secondary" onClick={handleApplyRules}>Apply Mapping Rules</button>
+            <button className="btn btn-primary" onClick={handleAIClassify} disabled={classifying}>
+              {classifying ? 'Classifying…' : 'AI Classify (CPA Agent)'}
+            </button>
+          </div>
         </div>
         <div className="flex mt-2 mb-2">
           <div>

@@ -4,7 +4,7 @@ from typing import Optional
 
 from app.database import get_db
 from app.models.schemas import Transaction, TransactionStatus
-from app.models.pydantic_schemas import TransactionOut, TransactionUpdate
+from app.models.pydantic_schemas import TransactionOut, TransactionUpdate, ClassifyResult
 
 router = APIRouter()
 
@@ -58,3 +58,37 @@ def apply_rules(
 
     count = apply_mapping_rules(db, batch_id=batch_id)
     return {"mapped": count}
+
+
+@router.post("/ai-classify", response_model=ClassifyResult)
+def ai_classify(
+    batch_id: Optional[int] = None,
+    min_confidence: float = 0.5,
+    db: Session = Depends(get_db),
+):
+    """Use the AI engine (CPA agent) to classify PENDING transactions into
+    the chart of accounts. Optionally scope to a single upload batch."""
+    from fastapi import HTTPException
+    from app.services.classification import classify_and_apply
+    from app.services import ai_extraction
+
+    q = db.query(Transaction).filter(Transaction.status == TransactionStatus.PENDING)
+    if batch_id is not None:
+        q = q.filter(Transaction.batch_id == batch_id)
+    txns = q.order_by(Transaction.date).all()
+
+    try:
+        summary = classify_and_apply(db, txns, min_confidence=min_confidence)
+    except ai_extraction.AIConfigError as e:
+        raise HTTPException(503, str(e))
+    except ai_extraction.AIExtractionError as e:
+        raise HTTPException(422, str(e))
+
+    db.commit()
+    for t in txns:
+        db.refresh(t)
+    return ClassifyResult(
+        classified=summary["classified"],
+        unclassified=summary["unclassified"],
+        transactions=txns,
+    )

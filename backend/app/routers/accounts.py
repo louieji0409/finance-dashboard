@@ -86,6 +86,18 @@ def seed_default_accounts(db: Session = Depends(get_db)):
         ("7100", "Other Income", AccountType.OTHER_INCOME, 410),
         ("8000", "Interest Expense", AccountType.OTHER_EXPENSE, 500),
         ("8100", "Other Expense", AccountType.OTHER_EXPENSE, 510),
+        # Assets
+        ("1000", "Cash & Bank", AccountType.ASSET, 10),
+        ("1100", "Accounts Receivable", AccountType.ASSET, 20),
+        ("1200", "Inventory", AccountType.ASSET, 30),
+        ("1500", "Fixed Assets", AccountType.ASSET, 40),
+        # Liabilities
+        ("2000", "Accounts Payable", AccountType.LIABILITY, 50),
+        ("2100", "Credit Card Payable", AccountType.LIABILITY, 60),
+        ("2500", "Loans Payable", AccountType.LIABILITY, 70),
+        # Equity
+        ("3000", "Owner's Equity", AccountType.EQUITY, 80),
+        ("3900", "Retained Earnings", AccountType.EQUITY, 90),
     ]
     created = 0
     for code, name, atype, order in defaults:

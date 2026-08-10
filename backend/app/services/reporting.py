@@ -10,14 +10,30 @@ TODO: ===================================================================
 =====================================================================
 """
 
+import calendar
 import json
+from datetime import date
 from typing import Optional
 from sqlalchemy import extract, func
 from sqlalchemy.orm import Session
 
 from app.models.schemas import Transaction, Account, AccountType, TransactionStatus
-from app.models.pydantic_schemas import PLReport, PLSection, PLLineItem
+from app.models.pydantic_schemas import (
+    PLReport,
+    PLSection,
+    PLLineItem,
+    BalanceSheet,
+    BSSection,
+    BSLineItem,
+)
 from app.config import QUICKBOOKS_PL_TEMPLATE_PATH
+
+_MAPPED_STATUSES = [TransactionStatus.MAPPED, TransactionStatus.MANUALLY_OVERRIDDEN]
+
+_MONTH_NAMES = [
+    "", "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+]
 
 
 # Default section ordering – mirrors a standard QuickBooks P&L
@@ -124,3 +140,117 @@ def generate_pl_comparison(db: Session, year: int, months: list[int]) -> dict:
         "months": sorted(months),
         "reports": [r.model_dump() for r in reports],
     }
+
+
+# ---------------------------------------------------------------------------
+# Balance Sheet
+# ---------------------------------------------------------------------------
+def _period_end(year: int, month: int) -> date:
+    last_day = calendar.monthrange(year, month)[1]
+    return date(year, month, last_day)
+
+
+def _cumulative_net_income(db: Session, as_of: date) -> float:
+    """Cumulative P&L net income for all mapped transactions through as_of.
+
+    Uses the same signing convention as generate_pl_report:
+    Net = Income - |COGS| - |Expenses| + Other Income - |Other Expense|.
+    """
+    totals = {}
+    rows = (
+        db.query(Account.account_type, func.sum(Transaction.amount))
+        .join(Transaction, Transaction.account_id == Account.id)
+        .filter(
+            Transaction.status.in_(_MAPPED_STATUSES),
+            Transaction.date <= as_of,
+        )
+        .group_by(Account.account_type)
+        .all()
+    )
+    for atype, total in rows:
+        totals[atype] = round(total or 0.0, 2)
+
+    income = totals.get(AccountType.INCOME, 0.0)
+    cogs = totals.get(AccountType.COST_OF_GOODS_SOLD, 0.0)
+    expenses = totals.get(AccountType.EXPENSE, 0.0)
+    other_inc = totals.get(AccountType.OTHER_INCOME, 0.0)
+    other_exp = totals.get(AccountType.OTHER_EXPENSE, 0.0)
+    return round(income - abs(cogs) - abs(expenses) + other_inc - abs(other_exp), 2)
+
+
+def _bs_section(db: Session, as_of: date, account_type: AccountType) -> BSSection:
+    """Build a balance-sheet section: opening balance + cumulative activity."""
+    accounts = (
+        db.query(Account)
+        .filter(Account.account_type == account_type, Account.is_active.is_(True))
+        .order_by(Account.display_order, Account.code)
+        .all()
+    )
+    activity = dict(
+        db.query(Account.id, func.sum(Transaction.amount))
+        .join(Transaction, Transaction.account_id == Account.id)
+        .filter(
+            Account.account_type == account_type,
+            Transaction.status.in_(_MAPPED_STATUSES),
+            Transaction.date <= as_of,
+        )
+        .group_by(Account.id)
+        .all()
+    )
+
+    line_items = []
+    for a in accounts:
+        balance = round((a.opening_balance or 0.0) + (activity.get(a.id) or 0.0), 2)
+        # Skip zero-balance accounts with no opening balance to keep it clean.
+        if balance == 0 and not a.opening_balance:
+            continue
+        line_items.append(
+            BSLineItem(account_code=a.code, account_name=a.name, amount=balance)
+        )
+    total = round(sum(li.amount for li in line_items), 2)
+    return BSSection(
+        section_name=account_type.value.title().replace("_", " "),
+        line_items=line_items,
+        total=total,
+    )
+
+
+def generate_balance_sheet(db: Session, year: int, month: int) -> BalanceSheet:
+    """Generate a Balance Sheet as of the last day of the given month.
+
+    Note: this system stores single-entry transactions, so the statement is an
+    approximation. Retained earnings is derived from cumulative P&L net income;
+    seed opening balances on asset/liability/equity accounts for accuracy.
+    """
+    as_of = _period_end(year, month)
+
+    assets = _bs_section(db, as_of, AccountType.ASSET)
+    liabilities = _bs_section(db, as_of, AccountType.LIABILITY)
+    equity = _bs_section(db, as_of, AccountType.EQUITY)
+
+    # Add derived retained earnings (cumulative net income) as an equity line.
+    retained = _cumulative_net_income(db, as_of)
+    if retained != 0:
+        equity.line_items.append(
+            BSLineItem(
+                account_code="RE",
+                account_name="Retained Earnings (current period)",
+                amount=retained,
+            )
+        )
+        equity.total = round(equity.total + retained, 2)
+
+    total_le = round(liabilities.total + equity.total, 2)
+    balanced = abs(assets.total - total_le) < 0.01
+
+    return BalanceSheet(
+        year=year,
+        month=month,
+        title=f"Balance Sheet – as of {as_of.isoformat()}",
+        as_of=as_of.isoformat(),
+        assets=assets,
+        liabilities=liabilities,
+        equity=equity,
+        total_liabilities_and_equity=total_le,
+        balanced=balanced,
+    )

@@ -18,7 +18,38 @@ The AI engine is powered by the Anthropic Claude API and lives in
 `classification.py` (bookkeeping judgment). Everything else — the ledger,
 mapping rules, and reports — works with or without AI.
 
-## Setup
+## Run it as a desktop app (macOS)
+
+The app runs as a native window — no terminal needed once built. The whole
+thing (Python backend + React UI) runs from a single process; you enter your
+API key on the in-app **Settings** page.
+
+**Build the clickable `.app`** (run on a Mac — packaging can't be cross-built):
+
+```bash
+cd backend
+./build_macos.sh
+```
+
+This builds the frontend, installs dependencies, and produces
+`backend/dist/Finance CPA Agent.app`. Double-click to open. (First launch:
+right-click → **Open** to get past Gatekeeper on an unsigned app.)
+
+On first run, go to **Settings**, paste your Anthropic API key (from
+console.anthropic.com), and click **Test Connection**. The key is stored only
+on your computer, under `~/Library/Application Support/FinanceCPAAgent/`, which
+also holds your database, uploaded documents, and exports.
+
+**Run the desktop window from source** (for development, needs Python + the
+native webview):
+
+```bash
+cd backend
+pip install -r requirements.txt -r requirements-desktop.txt
+python desktop.py
+```
+
+## Run it as a web app (development)
 
 ### Backend
 
@@ -26,19 +57,14 @@ mapping rules, and reports — works with or without AI.
 cd backend
 pip install -r requirements.txt
 
-# Enable the AI engine (never commit this key):
+# Optional: the API key can also come from the environment instead of the
+# in-app Settings page (never commit this key):
 export ANTHROPIC_API_KEY=sk-ant-...
-
-# Optional: tune the model and give the agent business context for better
-# classification.
-export ANTHROPIC_MODEL=claude-opus-5          # default
-export COMPANY_NAME="Acme LLC"
-export COMPANY_CONTEXT="A coffee roastery. Revenue is wholesale bean sales."
 
 uvicorn app.main:app --reload
 ```
 
-Then seed a starter chart of accounts (P&L + balance-sheet accounts):
+Seed a starter chart of accounts (P&L + balance-sheet accounts):
 
 ```bash
 curl -X POST http://localhost:8000/api/accounts/seed-defaults
@@ -67,11 +93,17 @@ npm run dev
 
 ## Notes
 
-- The AI engine requires an `ANTHROPIC_API_KEY`. Without one, uploads and
+- The AI engine needs an Anthropic API key (set it on the **Settings** page, or
+  via the `ANTHROPIC_API_KEY` environment variable). Without one, uploads and
   classification return a clear `503` and the rest of the app keeps working
   (CSV upload, manual assignment, mapping rules, reports).
+- All data — database, uploaded documents, exports, and the saved API key —
+  lives in a per-user folder (`~/Library/Application Support/FinanceCPAAgent/`
+  on macOS). The settings file is written with `0600` permissions and the raw
+  key is never returned by the API. Override the location with
+  `FINANCE_DATA_DIR`.
 - Statements are stored single-entry, so the Balance Sheet is an approximation:
   retained earnings is derived from cumulative P&L net income, and account
   opening balances seed the rest. The report flags when it does not balance.
-- Every uploaded document is kept under `backend/uploads/` for auditing, and the
-  raw model extraction is stored on the `Document` record.
+- Every uploaded document is kept for auditing, and the raw model extraction is
+  stored on the `Document` record.

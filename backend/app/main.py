@@ -1,6 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.config import frontend_dist_dir
 from app.database import engine, Base
 from app.routers import (
     accounts,
@@ -10,6 +14,7 @@ from app.routers import (
     reports,
     documents,
     invoices,
+    settings,
 )
 
 # Create tables
@@ -40,8 +45,30 @@ app.include_router(mapping_rules.router, prefix="/api/rules", tags=["mapping-rul
 app.include_router(reports.router, prefix="/api/reports", tags=["reports"])
 app.include_router(documents.router, prefix="/api/documents", tags=["documents"])
 app.include_router(invoices.router, prefix="/api/invoices", tags=["invoices"])
+app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
 
 
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# ---------------------------------------------------------------------------
+# Serve the built React frontend (desktop app runs the whole thing from here).
+# In dev you can instead run the Vite dev server, which proxies /api to :8000.
+# ---------------------------------------------------------------------------
+_DIST = frontend_dist_dir()
+if _DIST.exists():
+    _assets = _DIST / "assets"
+    if _assets.exists():
+        app.mount("/assets", StaticFiles(directory=str(_assets)), name="assets")
+
+    @app.get("/{full_path:path}")
+    def serve_spa(full_path: str):
+        # API paths are handled by the routers above; anything else is the SPA.
+        if full_path.startswith("api/"):
+            raise StarletteHTTPException(status_code=404)
+        candidate = _DIST / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(_DIST / "index.html"))

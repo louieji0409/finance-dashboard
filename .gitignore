@@ -10,3 +10,7 @@ backend/exports/*
 node_modules/
 dist/
 .vite/
+
+# PyInstaller
+backend/build/
+*.spec.bak

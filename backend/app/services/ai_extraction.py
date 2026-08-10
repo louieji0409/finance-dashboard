@@ -20,7 +20,7 @@ import json
 from dataclasses import dataclass
 from typing import Optional
 
-from app.config import ANTHROPIC_MODEL, COMPANY_NAME, COMPANY_CONTEXT
+from app.services import settings_store
 
 
 class AIConfigError(RuntimeError):
@@ -40,14 +40,13 @@ def _client():
             "`pip install -r requirements.txt`."
         ) from e
 
-    import os
-
-    if not (os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")):
+    key = settings_store.get_api_key()
+    if not key:
         raise AIConfigError(
-            "No Anthropic credentials found. Set the ANTHROPIC_API_KEY "
-            "environment variable to enable the AI engine."
+            "No Anthropic API key configured. Open the Settings page and paste "
+            "your key to enable the AI engine."
         )
-    return anthropic.Anthropic()
+    return anthropic.Anthropic(api_key=key)
 
 
 # ---------------------------------------------------------------------------
@@ -91,23 +90,26 @@ def _document_block(file_bytes: bytes, suffix: str) -> dict:
 
 
 def _company_preamble() -> str:
-    parts = []
-    if COMPANY_NAME:
-        parts.append(f"You are doing the books for a company called {COMPANY_NAME}.")
-    if COMPANY_CONTEXT:
-        parts.append(COMPANY_CONTEXT)
-    if not parts:
-        parts.append("You are a meticulous CPA/bookkeeper doing a company's books.")
+    company_name, company_context = settings_store.get_company()
+    parts = ["You are a meticulous CPA/bookkeeper doing a company's books."]
+    if company_name:
+        parts.append(f"The company is called {company_name}.")
+    if company_context:
+        parts.append(company_context)
     return " ".join(parts)
 
 
 def _run_structured(content_blocks: list, schema: dict, system: str) -> dict:
-    """Call the model and return the validated JSON object."""
+    """Call the model and return the validated JSON object.
+
+    The company preamble is prepended to every task-specific system prompt so
+    classifications reflect the business set in Settings.
+    """
     client = _client()
     resp = client.messages.create(
-        model=ANTHROPIC_MODEL,
+        model=settings_store.get_model(),
         max_tokens=16000,
-        system=system,
+        system=_company_preamble() + " " + system,
         messages=[{"role": "user", "content": content_blocks}],
         output_config={"format": {"type": "json_schema", "schema": schema}},
     )
@@ -159,8 +161,7 @@ _STATEMENT_SCHEMA = {
 }
 
 _STATEMENT_SYSTEM = (
-    _company_preamble()
-    + " Extract EVERY transaction line from the attached bank or credit-card "
+    "Extract EVERY transaction line from the attached bank or credit-card "
     "statement. Do not include running balances, summaries, or subtotal rows — "
     "only real dated transactions. Normalize every date to YYYY-MM-DD. Sign each "
     "amount from the company's perspective: deposits and credits that increase "
@@ -253,8 +254,7 @@ _INVOICE_SCHEMA = {
 }
 
 _INVOICE_SYSTEM = (
-    _company_preamble()
-    + " Extract the structured fields from the attached invoice. Decide the "
+    "Extract the structured fields from the attached invoice. Decide the "
     "direction: if the company is the one being billed (the 'Bill To' party), "
     "it is 'payable'; if the company issued the invoice (the 'From'/vendor party), "
     "it is 'receivable'. Normalize dates to YYYY-MM-DD. Amounts are numbers "
@@ -380,8 +380,7 @@ def classify_transactions(
     )
 
     system = (
-        _company_preamble()
-        + " Classify each transaction into exactly one account from the "
+        "Classify each transaction into exactly one account from the "
         "company's chart of accounts, the way a careful bookkeeper would. Use "
         "the account CODE. Match on the payee/description and the sign of the "
         "amount (income vs expense). If no account is a reasonable fit, return "

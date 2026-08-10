@@ -71,6 +71,11 @@ export const getInvoices = (params = '') => request(`/invoices/?${params}`);
 export const updateInvoice = (id, data) =>
   request(`/invoices/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 
+// Settings
+export const getSettings = () => request('/settings/');
+export const updateSettings = (data) => request('/settings/', { method: 'PUT', body: JSON.stringify(data) });
+export const testSettings = () => request('/settings/test', { method: 'POST' });
+
 // Reports
 export const getPLReport = (year, month) => request(`/reports/pl?year=${year}&month=${month}`);
 export const getPLComparison = (year, months) =>
